@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Real-World ML Explorer</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg-primary: #ffffff;
+    --bg-secondary: #f8fafc;
+    --bg-tertiary: #f1f5f9;
+    --text-primary: #1e293b;
+    --text-secondary: #475569;
+    /* Unified Theme Palette */
+    --theme-color: #4f46e5;
+    --theme-light: #eef2ff;
+    --theme-border: #c7d2fe;
+    
+    --border: #e2e8f0;
+    --radius: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg-primary: #0f172a;
+      --bg-secondary: #1e293b;
+      --bg-tertiary: #020617;
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --border: #334155;
+      --theme-light: rgba(79, 70, 229, 0.15);
+      --theme-border: #4338ca;
+    }
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    line-height: 1.6;
+    padding: 2rem 1rem;
+  }
+  .container { max-width: 800px; margin: 0 auto; }
+  header { text-align: center; margin-bottom: 2.5rem; }
+  h1 { font-size: 26px; font-weight: 800; margin-bottom: 8px; }
+  .desc { color: var(--text-secondary); font-size: 14px; max-width: 600px; margin: 0 auto; }
+
+  .nav { display: flex; gap: 8px; margin-bottom: 2rem; flex-wrap: wrap; justify-content: center; }
+  .nav-btn {
+    padding: 10px 20px; font-size: 13px; font-weight: 600;
+    border: 1px solid var(--border);
+    border-radius: 999px; background: var(--bg-primary);
+    color: var(--text-secondary); cursor: pointer; transition: all 0.2s;
+  }
+  .nav-btn.active { 
+    color: white; 
+    border-color: transparent; 
+    background: var(--theme-color) !important;
+    box-shadow: 0 4px 12px rgba(79, 70, 229, 0.2); 
+  }
+
+  .section { display: none; animation: fadeIn 0.4s ease-out; }
+  .section.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+  .card { background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.5rem; margin-bottom: 1rem; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .card-title { font-size: 18px; font-weight: 700; margin-bottom: 12px; display: flex; align-items: center; gap: 10px; color: var(--theme-color); }
+  
+  .sim-canvas {
+    width: 100%; height: 300px; background: var(--bg-secondary);
+    border-radius: var(--radius); border: 2px solid var(--border);
+    margin: 1rem 0; position: relative; overflow: hidden;
+    transition: border-color 0.2s;
+  }
+  .sim-canvas.flash-penalty { border-color: #ef4444; }
+  .sim-canvas.flash-reward { border-color: var(--theme-color); }
+
+  /* Axes Labels */
+  .sim-canvas[data-label-x]::after {
+    content: attr(data-label-x) " ➔";
+    position: absolute; right: 12px; bottom: 8px;
+    font-size: 11px; font-weight: 700; color: #64748b;
+    letter-spacing: 0.5px; text-transform: uppercase;
+    pointer-events: none; z-index: 0;
+  }
+  .sim-canvas[data-label-y]::before {
+    content: "➔ " attr(data-label-y);
+    position: absolute; left: 0px; top: 12px;
+    font-size: 11px; font-weight: 700; color: #64748b;
+    writing-mode: vertical-lr; transform: rotate(180deg);
+    letter-spacing: 0.5px; text-transform: uppercase;
+    pointer-events: none; z-index: 0;
+  }
+
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 1rem; }
+  /* Unified button style */
+  .btn {
+    padding: 10px 24px; border-radius: 10px; border: none; font-size: 13px; font-weight: 600;
+    cursor: pointer; transition: all 0.2s;
+    background: var(--theme-color);
+    color: white;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+  }
+  .btn:hover { filter: brightness(1.1); }
+  .btn:active { transform: scale(0.96); }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  
+  /* All data points unified to theme colors */
+  .dot {
+    position: absolute; width: 32px; height: 32px; 
+    display: flex; align-items: center; justify-content: center; font-size: 16px;
+    transform: translate(-50%, -50%); transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+    border-radius: 8px; background: var(--bg-primary); border: 1px solid var(--border);
+  }
+  .dot.processed {
+    background: var(--theme-light);
+    border-color: var(--theme-color);
+  }
+  
+  .legend { display: flex; gap: 16px; font-size: 12px; margin-top: 12px; color: var(--text-secondary); flex-wrap: wrap; }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .swatch { width: 12px; height: 12px; border-radius: 3px; background: var(--theme-light); border: 1px solid var(--theme-color); }
+
+  .insight {
+    background: var(--bg-tertiary); padding: 14px; border-radius: 10px;
+    font-size: 13px; border-left: 4px solid var(--theme-color); margin-top: 20px;
+    line-height: 1.5;
+  }
+
+  /* RL Elements */
+  #rl-agent {
+    position: absolute; width: 36px; height: 36px; background: #64748b;
+    border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-size: 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    z-index: 10; transition: left 0.1s linear, top 0.1s linear;
+  }
+  #rl-agent.hit { background: #ef4444; transform: translate(-50%, -50%) scale(1.2); }
+  
+  #rl-goal {
+    position: absolute; width: 44px; height: 44px; border-radius: 50%; 
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px; animation: pulse 2s infinite;
+    transform: translate(-50%, -50%); z-index: 2;
+  }
+
+  .feedback-pop {
+    position: absolute; font-weight: 800; font-size: 12px; pointer-events: none;
+    animation: floatUpFade 0.8s ease-out forwards; z-index: 20;
+  }
+  .feedback-reward { color: var(--theme-color); }
+  .feedback-penalty { color: #ef4444; }
+
+  @keyframes floatUpFade {
+    0% { transform: translate(-50%, 0); opacity: 1; }
+    100% { transform: translate(-50%, -40px); opacity: 0; }
+  }
+
+  .obstacle {
+    position: absolute; background: #cbd5e1; border-radius: 6px;
+    border: 1px solid #94a3b8;
+  }
+
+  .danger-zone {
+    position: absolute; width: 30px; height: 30px; background: rgba(239, 68, 68, 0.15);
+    border: 2px dotted rgba(239, 68, 68, 0.3); border-radius: 50%;
+    transform: translate(-50%, -50%); pointer-events: none; z-index: 1;
+  }
+
+  .rl-trail {
+    position: absolute; width: 6px; height: 6px; background: rgba(79, 70, 229, 0.15);
+    border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; z-index: 0;
+  }
+
+  .grid-bg {
+    position: absolute; inset: 0;
+    background-image: radial-gradient(var(--border) 1px, transparent 1px);
+    background-size: 25px 25px; opacity: 0.3;
+  }
+
+  .stat-bar {
+    height: 8px; background: #e2e8f0; border-radius: 4px; overflow: hidden; margin-top: 10px;
+  }
+  .stat-fill {
+    height: 100%; background: var(--theme-color); width: 0%; transition: width 0.3s;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <h1>The ML Discovery Guide</h1>
+    <p class="desc">Explore the four fundamental paradigms of Machine Learning, all powered by pattern recognition and data calculation.</p>
+  </header>
+
+  <nav class="nav">
+    <button class="nav-btn active" data-type="supervised">1. Email Filter</button>
+    <button class="nav-btn" data-type="unsupervised">2. Customer Groups</button>
+    <button class="nav-btn" data-type="semi">3. Medical Tagging</button>
+    <button class="nav-btn" data-type="reinforce">4. Smart Vacuum</button>
+  </nav>
+
+  <!-- Supervised -->
+  <div id="sec-supervised" class="section active">
+    <div class="card">
+      <div class="card-title">Supervised: The Email Sorter</div>
+      <p class="muted">You show the AI emails already marked as <strong>"Spam"</strong> or <strong>"Inbox."</strong> It learns the boundary between them.</p>
+      
+      <div class="sim-canvas" id="canvas-supervised" data-label-x="Keywords" data-label-y="Trust">
+        <div class="grid-bg"></div>
+      </div>
+      
+      <div class="controls">
+        <button class="btn" onclick="resetSupervised()">1. Load Training Data</button>
+        <button class="btn" onclick="testSupervised()">2. Sort New Email</button>
+      </div>
+      
+      <div class="legend">
+        <div class="legend-item"><div class="swatch"></div> Categorized Result</div>
+        <div class="legend-item">📩 Inbox / 🚫 Spam</div>
+      </div>
+
+      <div class="insight">
+        <strong>Core Concept:</strong> The model maps inputs to specific outputs using human-provided labels.
+      </div>
+    </div>
+  </div>
+
+  <!-- Unsupervised -->
+  <div id="sec-unsupervised" class="section">
+    <div class="card">
+      <div class="card-title">Unsupervised: Shopper Clusters</div>
+      <p class="muted">The AI looks at shoppers with <strong>no labels</strong> and groups them based on behavioral similarities it discovers itself.</p>
+      
+      <div class="sim-canvas" id="canvas-unsupervised" data-label-x="Spending" data-label-y="Frequency">
+        <div class="grid-bg"></div>
+      </div>
+      
+      <div class="controls">
+        <button class="btn" onclick="resetUnsupervised()">1. Get Raw Data</button>
+        <button class="btn" id="un-cluster-btn" onclick="clusterUnsupervised()">2. Group by Similarity</button>
+      </div>
+
+      <div class="legend">
+        <div class="legend-item"><div class="swatch" style="background:#ccfbf1; border-color:#0d9488"></div> 👤 Window Shoppers</div>
+        <div class="legend-item"><div class="swatch" style="background:#fef3c7; border-color:#d97706"></div> 👥 Bargain Hunters</div>
+        <div class="legend-item"><div class="swatch" style="background:#ffe4e6; border-color:#e11d48"></div> 💎 Loyal VIPs</div>
+      </div>
+
+      <div class="insight" id="unsupervised-insight">
+        <strong>Core Concept:</strong> Finding hidden structures in data without pre-defined categories.
+      </div>
+    </div>
+  </div>
+
+  <!-- Semi-Supervised -->
+  <div id="sec-semi" class="section">
+    <div class="card">
+      <div class="card-title">Semi-Supervised: Medical Tagging</div>
+      <p class="muted">Using a few expert-labeled "anchors" to help the AI categorize a massive sea of unlabeled scan data.</p>
+      
+      <div class="sim-canvas" id="canvas-semi" data-label-x="Density" data-label-y="Growth">
+        <div class="grid-bg"></div>
+      </div>
+      
+      <div class="controls">
+        <button class="btn" onclick="resetSemi()">1. Load Raw Scans</button>
+        <button class="btn" id="semi-doctor-btn" onclick="doctorLabelSemi()">2. Label Anchors</button>
+        <button class="btn" id="semi-prop-btn" onclick="propagateSemi()" disabled>3. Propagate Knowledge</button>
+      </div>
+
+      <div class="insight" id="semi-insight">
+        <strong>Core Concept:</strong> Leverages a small amount of labeled data to organize a much larger unlabeled set.
+      </div>
+    </div>
+  </div>
+
+  <!-- Reinforcement -->
+  <div id="sec-reinforce" class="section">
+    <div class="card">
+      <div class="card-title">Reinforcement: The Agent Learner</div>
+      <p class="muted">The agent explores to build a "Penalty Memory" and eventually discovers the shortest path to the **Target**.</p>
+      
+      <div class="sim-canvas" id="canvas-reinforce">
+        <div class="grid-bg"></div>
+        <div class="obstacle" style="width: 120px; height: 30px; left: 140px; top: 180px;"></div>
+        <div class="obstacle" style="width: 30px; height: 120px; left: 240px; top: 40px;"></div>
+        <div id="rl-agent">🧹</div>
+        <div id="rl-goal" style="top: 50px; left: 350px;">✨</div>
+      </div>
+      
+      <div class="controls">
+        <button class="btn" id="rl-btn" onclick="toggleRL()">1. Start Training Mode</button>
+        <button class="btn" onclick="resetRL()">2. Reset Experiment</button>
+      </div>
+
+      <div class="legend">
+        <div class="legend-item">🧹 Agent</div>
+        <div class="legend-item">✨ Target</div>
+        <div class="legend-item"><div class="swatch" style="background:#cbd5e1; border:1px solid #94a3b8"></div> Obstacle</div>
+        <div class="legend-item"><div class="swatch" style="background:rgba(239, 68, 68, 0.2); border:1px dashed #ef4444"></div> Penalty Memory</div>
+      </div>
+
+      <div class="insight">
+        <strong>Learning Progress:</strong>
+        <div class="stat-bar"><div id="rl-progress" class="stat-fill"></div></div>
+        <p id="rl-stats" style="margin-top:8px; font-weight: 600; color: var(--text-primary);">Target Reached: 0 · Furniture Bumps: 0</p>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const navBtns = document.querySelectorAll('.nav-btn');
+const sections = document.querySelectorAll('.section');
+
+navBtns.forEach(btn => {
+  btn.addEventListener('click', () => {
+    const type = btn.dataset.type;
+    navBtns.forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    sections.forEach(s => s.classList.remove('active'));
+    document.getElementById(`sec-${type}`).classList.add('active');
+    if(type === 'reinforce') resetRL();
+    if(type === 'semi') resetSemi();
+  });
+});
+
+const rand = (max) => Math.floor(Math.random() * (max - 60)) + 30;
+
+function addIcon(parent, x, y, icon, className = '') {
+  const d = document.createElement('div');
+  d.className = `dot ${className}`;
+  d.style.left = x + 'px';
+  d.style.top = y + 'px';
+  d.innerHTML = icon;
+  parent.appendChild(d);
+  return d;
+}
+
+// 1. Supervised
+const canvasSupervised = document.getElementById('canvas-supervised');
+function resetSupervised() {
+  canvasSupervised.querySelectorAll('.dot').forEach(d => d.remove());
+  for(let i=0; i<12; i++) {
+    const isInbox = Math.random() > 0.5;
+    const x = isInbox ? rand(140) + 20 : rand(140) + 240;
+    const y = rand(220);
+    const d = addIcon(canvasSupervised, x, y, isInbox ? '📩' : '🚫', 'train processed');
+    d.style.background = 'var(--theme-light)';
+    d.style.borderColor = 'var(--theme-color)';
+  }
+}
+function testSupervised() {
+  const x = rand(380);
+  const y = rand(220);
+  const dot = addIcon(canvasSupervised, x, y, '❓', 'test');
+  setTimeout(() => {
+    const isInbox = x < 200;
+    dot.innerHTML = isInbox ? '📩' : '🚫';
+    dot.classList.add('processed');
+    dot.style.background = 'var(--theme-light)';
+    dot.style.borderColor = 'var(--theme-color)';
+  }, 700);
+}
+
+// 2. Unsupervised
+const canvasUnsupervised = document.getElementById('canvas-unsupervised');
+const unsupervisedInsight = document.getElementById('unsupervised-insight');
+let unCenters = []; // Store centers for real math
+
+function resetUnsupervised() {
+  canvasUnsupervised.querySelectorAll('.dot').forEach(d => d.remove());
+  unsupervisedInsight.innerHTML = "<strong>Step 1:</strong> All data points look identical to the AI initially. Notice the natural clumps and messy outliers.";
+  
+  const w = canvasUnsupervised.offsetWidth || 600;
+  
+  // Define 3 cluster centers mathematically
+  // X = Spending (Left->Right), Y = Frequency (Top=High, Bottom=Low)
+  unCenters = [
+    { type: 'window', cx: w * 0.25, cy: 220, label: '👤', bg: '#ccfbf1', border: '#0d9488' },   // Low spend, low freq
+    { type: 'bargain', cx: w * 0.45, cy: 70, label: '👥', bg: '#fef3c7', border: '#d97706' },    // Med spend, high freq
+    { type: 'vip', cx: w * 0.8, cy: 140, label: '💎', bg: '#ffe4e6', border: '#e11d48' }         // High spend, med freq
+  ];
+
+  // Helper: Pseudo-Gaussian distribution (bell curve) for realistic clustering
+  const randNormal = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
+
+  // Generate varying cluster sizes with realistic spread
+  const clusters = [
+    { count: 20, spread: 45, center: unCenters[0] }, // Large group of window shoppers
+    { count: 14, spread: 35, center: unCenters[1] }, // Medium group of bargain hunters
+    { count: 8,  spread: 30, center: unCenters[2] }  // Small group of VIPs
+  ];
+
+  clusters.forEach(c => {
+    for(let i=0; i<c.count; i++) {
+      const x = Math.max(20, Math.min(w - 20, c.center.cx + randNormal() * c.spread));
+      const y = Math.max(20, Math.min(260, c.center.cy + randNormal() * c.spread));
+      addIcon(canvasUnsupervised, x, y, '👤', 'raw');
+    }
+  });
+
+  // Inject messy real-world noise (outliers that don't perfectly fit)
+  for(let i=0; i<6; i++) {
+     const x = 30 + Math.random() * (w - 60);
+     const y = 30 + Math.random() * 240;
+     addIcon(canvasUnsupervised, x, y, '👤', 'raw');
+  }
+}
+
+function clusterUnsupervised() {
+  const dots = canvasUnsupervised.querySelectorAll('.raw');
+  unsupervisedInsight.innerHTML = "<strong>Step 2:</strong> AI performed mathematical distance calculations (Nearest Neighbor) to assign every point, including outliers, to the closest central behavior profile.";
+  
+  dots.forEach(d => {
+    d.classList.add('processed');
+    const x = parseFloat(d.style.left);
+    const y = parseFloat(d.style.top);
+    
+    // Actually perform ML distance math to find the nearest cluster!
+    let nearest = unCenters[0];
+    let minDist = Infinity;
+    
+    unCenters.forEach(c => {
+      const dist = Math.sqrt((x - c.cx)**2 + (y - c.cy)**2);
+      if (dist < minDist) {
+        minDist = dist;
+        nearest = c;
+      }
+    });
+    
+    // Apply the traits of the nearest group
+    d.innerHTML = nearest.label; 
+    d.style.background = nearest.bg;
+    d.style.borderColor = nearest.border;
+  });
+}
+
+// 3. Semi-Supervised
+const canvasSemi = document.getElementById('canvas-semi');
+const semiInsight = document.getElementById('semi-insight');
+function resetSemi() {
+  canvasSemi.querySelectorAll('.dot').forEach(d => d.remove());
+  for(let i=0; i<45; i++) {
+    const d = addIcon(canvasSemi, rand(canvasSemi.offsetWidth), rand(220), '⚪', 'raw');
+  }
+  document.getElementById('semi-doctor-btn').disabled = false;
+  document.getElementById('semi-prop-btn').disabled = true;
+  semiInsight.innerHTML = "<strong>Step 1:</strong> Large volume of raw, unlabeled data scans.";
+}
+function doctorLabelSemi() {
+  const anchors = [{x: 60, y: 60, icon: '🩺'}, {x: 340, y: 200, icon: '⚠️'}];
+  anchors.forEach(a => {
+    const d = addIcon(canvasSemi, a.x, a.y, a.icon, 'anchor processed');
+    d.style.background = 'var(--theme-light)'; d.style.borderColor = 'var(--theme-color)'; d.style.zIndex = '5';
+  });
+  document.getElementById('semi-doctor-btn').disabled = true;
+  document.getElementById('semi-prop-btn').disabled = false;
+  semiInsight.innerHTML = "<strong>Step 2:</strong> Specialist labels 2 key anchors to guide the AI.";
+}
+function propagateSemi() {
+  const dots = canvasSemi.querySelectorAll('.raw');
+  semiInsight.innerHTML = "<strong>Step 3:</strong> AI inferring labels based on similarity to anchors.";
+  dots.forEach(d => {
+    const x = parseInt(d.style.left);
+    const y = parseInt(d.style.top);
+    const d1 = Math.sqrt((x-60)**2 + (y-60)**2);
+    const d2 = Math.sqrt((x-340)**2 + (y-200)**2);
+    setTimeout(() => {
+        d.classList.add('processed');
+        d.style.background = 'var(--theme-light)';
+        d.style.borderColor = 'var(--theme-color)';
+        d.innerHTML = d1 < d2 ? '🩺' : '⚠️';
+    }, Math.random() * 800);
+  });
+  document.getElementById('semi-prop-btn').disabled = true;
+}
+
+// 4. Reinforcement
+let rlActive = false;
+let rlInterval = null;
+const rlCanvas = document.getElementById('canvas-reinforce');
+const agent = document.getElementById('rl-agent');
+const rlStats = document.getElementById('rl-stats');
+const rlProgressBar = document.getElementById('rl-progress');
+let agentPos = { x: 40, y: 220 };
+let rlData = { successes: 0, hits: 0, progress: 0 };
+let bestDist = 1000;
+let penaltyMemory = [];
+let currentVelocity = { x: 5, y: -2 };
+
+function resetRL() {
+  rlActive = false;
+  clearInterval(rlInterval);
+  agentPos = { x: 40, y: 220 };
+  rlData = { successes: 0, hits: 0, progress: 0 };
+  bestDist = 1000;
+  penaltyMemory = [];
+  currentVelocity = { x: 5, y: -2 };
+  rlCanvas.querySelectorAll('.danger-zone, .rl-trail').forEach(z => z.remove());
+  updateAgent();
+  updateRLStats();
+  document.getElementById('rl-btn').innerText = '1. Start Training Mode';
+}
+
+function updateAgent() {
+  agent.style.left = agentPos.x + 'px';
+  agent.style.top = agentPos.y + 'px';
+}
+
+function updateRLStats() {
+  rlStats.innerText = `Target Reached: ${rlData.successes} · Furniture Bumps: ${rlData.hits}`;
+  rlProgressBar.style.width = Math.min(100, rlData.progress / 5) + '%';
+}
+
+function showFeedback(text, className, x, y) {
+  const pop = document.createElement('div');
+  pop.className = `feedback-pop ${className}`;
+  pop.style.left = x + 'px';
+  pop.style.top = y + 'px';
+  pop.innerText = text;
+  rlCanvas.appendChild(pop);
+  setTimeout(() => pop.remove(), 800);
+}
+
+function triggerFlash(className) {
+  rlCanvas.classList.add(className);
+  setTimeout(() => rlCanvas.classList.remove(className), 300);
+}
+
+function checkCollision(x, y) {
+  const agentRect = { left: x-18, top: y-18, right: x+18, bottom: y+18 };
+  const obstacles = document.querySelectorAll('.obstacle');
+  for (let obs of obstacles) {
+    const r = obs.getBoundingClientRect();
+    const canvas = rlCanvas.getBoundingClientRect();
+    const obsRect = { left: r.left - canvas.left, top: r.top - canvas.top, right: r.right - canvas.left, bottom: r.bottom - canvas.top };
+    if (agentRect.left < obsRect.right && agentRect.right > obsRect.left && agentRect.top < obsRect.bottom && agentRect.bottom > obsRect.top) return true;
+  }
+  return false;
+}
+
+function addPenaltyMarker(x, y) {
+  const zone = document.createElement('div');
+  zone.className = 'danger-zone';
+  zone.style.left = x + 'px';
+  zone.style.top = y + 'px';
+  rlCanvas.appendChild(zone);
+}
+
+function addTrail(x, y) {
+    const trail = document.createElement('div');
+    trail.className = 'rl-trail';
+    trail.style.left = x + 'px'; trail.style.top = y + 'px';
+    rlCanvas.appendChild(trail);
+    const trails = rlCanvas.querySelectorAll('.rl-trail');
+    if (trails.length > 80) trails[0].remove();
+}
+
+function toggleRL() {
+  rlActive = !rlActive;
+  const btn = document.getElementById('rl-btn');
+  if(rlActive) {
+    btn.innerText = 'Stop Training';
+    rlInterval = setInterval(() => {
+      const targetX = 350;
+      const targetY = 50;
+      const intelligence = Math.min(0.35, 0.05 + (rlData.progress / 400));
+      const drift = Math.max(5, 25 - (rlData.progress / 6));
+      let targetAttractionX = (targetX - agentPos.x) * intelligence;
+      let targetAttractionY = (targetY - agentPos.y) * intelligence;
+      currentVelocity.x = (currentVelocity.x * 0.9) + (Math.random() * drift - drift/2) + targetAttractionX;
+      currentVelocity.y = (currentVelocity.y * 0.9) + (Math.random() * drift - drift/2) + targetAttractionY;
+      penaltyMemory.forEach(mem => {
+          const distToDanger = Math.sqrt((agentPos.x - mem.x)**2 + (agentPos.y - mem.y)**2);
+          if (distToDanger < 85) {
+              const repelX = agentPos.x - mem.x;
+              const repelY = agentPos.y - mem.y;
+              currentVelocity.x += (repelX / distToDanger) * 15;
+              currentVelocity.y += (repelY / distToDanger) * 15;
+          }
+      });
+      const speed = Math.sqrt(currentVelocity.x**2 + currentVelocity.y**2);
+      const maxSpeed = 12;
+      if (speed > maxSpeed) {
+          currentVelocity.x = (currentVelocity.x / speed) * maxSpeed;
+          currentVelocity.y = (currentVelocity.y / speed) * maxSpeed;
+      }
+      const newX = Math.max(18, Math.min(rlCanvas.offsetWidth - 18, agentPos.x + currentVelocity.x));
+      const newY = Math.max(18, Math.min(282, agentPos.y + currentVelocity.y));
+      if (checkCollision(newX, newY)) {
+        showFeedback('-10 Penalty', 'feedback-penalty', agentPos.x, agentPos.y);
+        triggerFlash('flash-penalty');
+        agent.classList.add('hit');
+        penaltyMemory.push({x: newX, y: newY});
+        addPenaltyMarker(newX, newY);
+        rlData.hits++;
+        rlData.progress = Math.max(0, rlData.progress - 8);
+        agentPos = { x: 40, y: 220 };
+        currentVelocity = { x: 5, y: -2 };
+        bestDist = 1000; 
+        setTimeout(() => agent.classList.remove('hit'), 200);
+      } else {
+        addTrail(agentPos.x, agentPos.y);
+        agentPos.x = newX;
+        agentPos.y = newY;
+        const dist = Math.sqrt((agentPos.x - targetX)**2 + (agentPos.y - targetY)**2);
+        if (dist < bestDist - 30) {
+            bestDist = dist;
+            rlData.progress += 4;
+        }
+      }
+      updateAgent();
+      updateRLStats();
+      const dist = Math.sqrt((agentPos.x - targetX)**2 + (agentPos.y - targetY)**2);
+      if(dist < 40) {
+        showFeedback('+250 Reward', 'feedback-reward', agentPos.x, agentPos.y);
+        triggerFlash('flash-reward');
+        agent.innerHTML = '🎉';
+        rlData.successes++;
+        rlData.progress += 250;
+        setTimeout(() => {
+          agent.innerHTML = '🧹';
+          agentPos = { x: 40, y: 220 };
+          bestDist = 1000;
+          currentVelocity = { x: 5, y: -2 };
+          updateAgent();
+        }, 500);
+      }
+    }, 70);
+  } else {
+    btn.innerText = '1. Start Training Mode';
+    clearInterval(rlInterval);
+  }
+}
+
+// Initial state
+resetSupervised();
+resetUnsupervised();
+resetSemi();
+resetRL();
+</script>
+</body>
+</html>
